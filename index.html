@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Payroll Easy v7.4</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">฿</div>
+      <div>
+        <h1>Payroll Easy</h1>
+        <p>ระบบเงินเดือนแบบง่าย</p>
+      </div>
+    </div>
+
+    <nav>
+      <button class="nav active" data-page="dashboard">ภาพรวม</button>
+      <button class="nav" data-page="employees">พนักงาน</button>
+      <button class="nav" data-page="shifts">กะทำงาน</button>
+      <button class="nav" data-page="attendance">เวลาเข้า-ออก</button>
+      <button class="nav" data-page="leave">ลา / ขาด / มาสาย</button>
+      <button class="nav" data-page="leaveSettings">ตั้งค่าประเภทลา</button>
+      <button class="nav" data-page="commission">คอมมิชชั่น</button>
+      <button class="nav" data-page="earningSettings">รายการเงินเพิ่ม</button>
+      <button class="nav" data-page="payslip">สลิปเงินเดือน</button>
+      <button class="nav" data-page="payroll">เงินเดือน</button>
+      <button class="nav" data-page="holidays">วันหยุดนักขัตฤกษ์</button>
+      <button class="nav" data-page="settings">ตั้งค่า</button>
+    </nav>
+
+    <div class="sidebar-bottom">
+      <button id="backupBtn" class="btn secondary full">สำรองข้อมูล</button>
+      <label class="btn ghost full file-label">กู้คืนข้อมูล
+        <input id="restoreInput" type="file" accept=".json" hidden>
+      </label>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <div>
+        <h2 id="pageTitle">ภาพรวม</h2>
+        <p id="periodText" class="muted"></p>
+      </div>
+      <div class="top-actions">
+        <label>เดือนเงินเดือน
+          <input id="monthPicker" type="month">
+        </label>
+        <button id="quickEmployeeBtn" class="btn primary">+ เพิ่มพนักงาน</button>
+      </div>
+    </header>
+
+    <section id="dashboardPage" class="page active">
+      <div class="stats">
+        <div class="stat"><span>พนักงานทั้งหมด</span><strong id="statEmployees">0</strong></div>
+        <div class="stat"><span>มาสายเดือนนี้</span><strong id="statLate">0</strong></div>
+        <div class="stat"><span>ลา / ขาด</span><strong id="statLeave">0</strong></div>
+        <div class="stat"><span>คอมมิชชั่นรวม</span><strong id="statCommission">฿0</strong></div>
+        <div class="stat"><span>OT รวม</span><strong id="statOt">฿0</strong></div>
+        <div class="stat"><span>ยอดจ่ายสุทธิ</span><strong id="statNet">฿0</strong></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h3>สรุปเงินเดือน</h3>
+            <p class="muted">คำนวณจากข้อมูลรายบุคคล เวลา และคอมมิชชั่น</p>
+          </div>
+          <button class="btn secondary" data-goto="payroll">ดูรายละเอียด</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>พนักงาน</th><th>เงินเดือน</th><th>OT</th><th>เงินพิเศษ</th>
+              <th>คอมมิชชั่น</th><th>รายการหัก</th><th>สุทธิ</th>
+            </tr></thead>
+            <tbody id="dashboardBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="employeesPage" class="page">
+      <div class="split">
+        <div class="panel list-panel">
+          <div class="panel-head">
+            <div><h3>รายชื่อพนักงาน</h3><p class="muted">เลือกเพื่อดูหรือแก้ไข</p></div>
+            <button id="addEmployeeBtn" class="btn primary">+ เพิ่ม</button>
+          </div>
+          <div id="employeeList" class="list"></div>
+        </div>
+
+        <div class="panel detail-panel">
+          <div id="employeeEmpty" class="empty-state">เลือกพนักงานทางซ้าย หรือกดเพิ่มพนักงาน</div>
+          <form id="employeeForm" class="hidden">
+            <input id="employeeId" type="hidden">
+            <div class="section-title">ข้อมูลพื้นฐาน</div>
+            <div class="form-grid">
+              <label>รหัสพนักงาน<input id="employeeCode" required></label>
+              <label>ชื่อพนักงาน<input id="employeeName" required></label>
+              <label>ตำแหน่ง<input id="employeePosition"></label>
+              <label>เงินเดือนฐาน<input id="employeeSalary" type="number" min="0" step="0.01" required></label>
+              <label>OT / ชั่วโมง<input id="employeeOtRate" type="number" min="0" step="0.01"></label>
+              <label>เงินพิเศษประจำ<input id="employeeExtra" type="number" min="0" step="0.01"></label>
+              <label>รายการหักประจำ<input id="employeeDeduction" type="number" min="0" step="0.01"></label>
+              <label>การลงเวลาทำงาน
+                <select id="employeeAttendanceRequired">
+                  <option value="required">ต้องลงเวลา</option>
+                  <option value="not_required">ไม่ต้องลงเวลา</option>
+                </select>
+              </label>
+              <label>กะทำงานประจำ
+                <select id="employeeShiftId"></select>
+              </label>
+            </div>
+
+            <div class="section-title">วันหยุดประจำบุคคล</div>
+            <p class="muted">เลือกได้มากกว่า 1 วัน เหมาะกับกิจการที่เปิด 7 วัน</p>
+            <div id="weekdayPicker" class="weekday-grid"></div>
+
+            <div class="section-title">วันหยุดเพิ่มเติม</div>
+            <div class="holiday-row">
+              <input id="holidayDate" type="date">
+              <input id="holidayNote" placeholder="หมายเหตุ">
+              <button id="addHolidayBtn" type="button" class="btn secondary">เพิ่ม</button>
+            </div>
+            <div id="holidayList" class="chips"></div>
+
+            <div class="section-title">รายการเงินเพิ่มประจำ</div>
+            <p class="muted">เลือกและกำหนดยอดรายบุคคล รายการอัตโนมัติจะคำนวณตามกฎ</p>
+            <div id="employeeEarningAssignments" class="assignment-list"></div>
+
+            <div class="form-actions">
+              <button type="button" id="deleteEmployeeBtn" class="btn danger-outline">ลบพนักงาน</button>
+              <button type="submit" class="btn primary">บันทึก</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+
+    <section id="shiftsPage" class="page">
+      <div class="split">
+        <div class="panel list-panel">
+          <div class="panel-head">
+            <div>
+              <h3>รายการกะทำงาน</h3>
+              <p class="muted">สร้างกะและกำหนดเวลาทำงาน</p>
+            </div>
+            <button id="addShiftBtn" class="btn primary">+ เพิ่มกะ</button>
+          </div>
+          <div id="shiftList" class="list"></div>
+        </div>
+
+        <div class="panel detail-panel">
+          <div id="shiftEmpty" class="empty-state">เลือกกะทางซ้าย หรือกดเพิ่มกะ</div>
+          <form id="shiftForm" class="hidden">
+            <input id="shiftId" type="hidden">
+
+            <div class="section-title">ข้อมูลกะ</div>
+            <div class="form-grid">
+              <label>ชื่อกะ<input id="shiftName" required placeholder="เช่น กะเช้า"></label>
+              <label>เวลาเข้า<input id="shiftStart" type="time" required></label>
+              <label>เวลาออก<input id="shiftEnd" type="time" required></label>
+              <label>ผ่อนผันมาสาย (นาที)<input id="shiftLateGrace" type="number" min="0" value="0"></label>
+              <label>เริ่มคิด OT หลังเลิกงาน (นาที)<input id="shiftOtGrace" type="number" min="0" value="0"></label>
+              <label>การใช้เวลาพัก
+                <select id="shiftBreakMode">
+                  <option value="none">ไม่มีเวลาพัก</option>
+                  <option value="minutes">หักเวลาพักเป็นนาที</option>
+                  <option value="range">ระบุช่วงเวลาพัก</option>
+                </select>
+              </label>
+            </div>
+
+            <div id="breakMinutesFields" class="form-grid hidden">
+              <label>เวลาพัก (นาที)<input id="shiftBreakMinutes" type="number" min="0" value="60"></label>
+            </div>
+
+            <div id="breakRangeFields" class="form-grid hidden">
+              <label>พักเริ่ม<input id="shiftBreakStart" type="time"></label>
+              <label>พักสิ้นสุด<input id="shiftBreakEnd" type="time"></label>
+            </div>
+
+            <div class="section-title">เลือกพนักงานเข้ากะ</div>
+            <div id="shiftEmployees" class="recipient-list"></div>
+
+            <div class="form-actions">
+              <button type="button" id="deleteShiftBtn" class="btn danger-outline">ลบกะ</button>
+              <button type="submit" class="btn primary">บันทึกกะ</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section id="attendancePage" class="page">
+      <div class="split">
+        <div class="panel">
+          <div class="panel-head"><div><h3>นำเข้าเวลา</h3><p class="muted">รองรับ employee หรือ employee_code; แถวไม่มีเวลาจะตรวจวันหยุดและขาดงานอัตโนมัติ</p></div></div>
+          <div class="upload">
+            <input id="attendanceFile" type="file" accept=".csv,text/csv">
+            <label>วิธีนำเข้า
+              <select id="attendanceImportMode">
+                <option value="update">อัปเดตข้อมูลตามพนักงานและวันที่</option>
+                <option value="replace_month">ล้างข้อมูลเดือนในไฟล์แล้วนำเข้าใหม่</option>
+              </select>
+            </label>
+            <label>รูปแบบวันที่ในไฟล์
+              <select id="attendanceDateFormat">
+                <option value="auto">ตรวจอัตโนมัติ</option>
+                <option value="mdy">เดือน/วัน/ปี เช่น 7/31/2026</option>
+                <option value="dmy">วัน/เดือน/ปี เช่น 31/7/2026</option>
+                <option value="ymd">ปี-เดือน-วัน เช่น 2026-07-31</option>
+              </select>
+            </label>
+            <button id="downloadTemplateBtn" class="btn secondary">ดาวน์โหลดตัวอย่าง CSV</button>
+            <div id="importStatus" class="notice hidden"></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h3>เพิ่มเวลาเอง</h3><p class="muted">ใช้เมื่อต้องการกรอกหรือแก้ไขเฉพาะรายการ</p></div></div>
+          <div class="form-grid">
+            <label>พนักงาน<select id="manualEmployee"></select></label>
+            <label>กะทำงาน<select id="manualShift"></select></label>
+            <label>วันที่<input id="manualDate" type="date"></label>
+            <label>เข้า<input id="manualIn" type="time"></label>
+            <label>ออก<input id="manualOut" type="time"></label>
+          </div>
+          <button id="addAttendanceBtn" class="btn primary">เพิ่มเวลา</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div><h3>รายการเวลา</h3><p id="attendanceCount" class="muted"></p></div>
+          <div class="actions-row">
+            <select id="attendanceStatusFilter">
+              <option value="all">ทุกสถานะ</option>
+              <option value="work">ทำงาน</option>
+              <option value="leave">ลา</option>
+              <option value="off">วันหยุดประจำ</option>
+              <option value="holiday">วันหยุดนักขัตฤกษ์</option>
+              <option value="absent">ขาดงาน</option>
+              <option value="incomplete">ข้อมูลไม่ครบ</option>
+            </select>
+            <button id="clearAttendanceBtn" class="btn danger-outline">ล้างเดือนนี้</button>
+          </div>
+        </div>
+        <div id="attendanceEmployeeTabs" class="employee-tabs"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>วันที่</th><th>รหัส</th><th>พนักงาน</th><th>สถานะ</th><th>กะ</th><th>เข้า</th><th>ออก</th><th>ชั่วโมง</th><th>OT</th><th>สาย</th><th></th></tr></thead>
+            <tbody id="attendanceBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="leavePage" class="page">
+      <div class="split">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3>เพิ่มรายการ</h3>
+              <p class="muted">เลือกประเภทแล้วระบบคำนวณโควต้าและยอดหักให้อัตโนมัติ</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label>พนักงาน<select id="leaveEmployee"></select></label>
+            <label>วันที่<input id="leaveDate" type="date"></label>
+            <label>ประเภท<select id="leaveType"></select></label>
+            <label><span id="leaveQtyLabel">จำนวนวัน / ครั้ง</span>
+              <input id="leaveQty" type="number" min="0" step="0.5" value="1">
+            </label>
+            <label>ยอดหักอัตโนมัติ
+              <input id="leaveDeduction" type="number" min="0" step="0.01" value="0" readonly>
+            </label>
+            <label>หมายเหตุ<input id="leaveNote"></label>
+          </div>
+
+          <div id="leaveCalculationPreview" class="leave-preview">
+            <div><span>โควต้าต่อปี</span><strong id="leaveQuotaTotal">-</strong></div>
+            <div><span>ใช้แล้ว</span><strong id="leaveQuotaUsed">-</strong></div>
+            <div><span>คงเหลือหลังรายการนี้</span><strong id="leaveQuotaRemaining">-</strong></div>
+            <div><span>วิธีหักเงิน</span><strong id="leaveDeductionMethodText">-</strong></div>
+          </div>
+          <div id="leaveWarning" class="notice hidden"></div>
+
+          <button id="addLeaveBtn" class="btn primary">บันทึกรายการ</button>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div><h3>สรุปเดือนนี้</h3><p class="muted">จำนวนรายการและยอดหักรวม</p></div></div>
+          <div class="summary-boxes">
+            <div><span>ลาทั้งหมด</span><strong id="sumLeaveCount">0</strong></div>
+            <div><span>ขาดงาน</span><strong id="sumAbsentCount">0</strong></div>
+            <div><span>มาสาย</span><strong id="sumLateCount">0</strong></div>
+            <div><span>ยอดหัก</span><strong id="sumLeaveDeduction">฿0</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><div><h3>รายการลา / ขาด / มาสาย</h3></div></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>วันที่</th><th>พนักงาน</th><th>ประเภท</th><th>จำนวน</th><th>หักเงิน</th><th>หมายเหตุ</th><th></th></tr></thead>
+            <tbody id="leaveBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="leaveSettingsPage" class="page">
+      <div class="split">
+        <div class="panel list-panel">
+          <div class="panel-head">
+            <div>
+              <h3>ประเภทลาและรายการเวลา</h3>
+              <p class="muted">เพิ่ม แก้ไข ลบ หรือปิดใช้งานได้เอง</p>
+            </div>
+            <button id="addLeaveTypeBtn" class="btn primary">+ เพิ่มประเภท</button>
+          </div>
+          <div id="leaveTypeList" class="list"></div>
+        </div>
+
+        <div class="panel detail-panel">
+          <div id="leaveTypeEmpty" class="empty-state">เลือกประเภททางซ้าย หรือกดเพิ่มประเภท</div>
+          <form id="leaveTypeForm" class="hidden">
+            <input id="leaveTypeId" type="hidden">
+
+            <div class="section-title">ข้อมูลประเภท</div>
+            <div class="form-grid">
+              <label>ชื่อประเภท<input id="leaveTypeName" required></label>
+              <label>หมวด
+                <select id="leaveTypeCategory">
+                  <option value="leave">การลา</option>
+                  <option value="absent">ขาดงาน</option>
+                  <option value="late">มาสาย</option>
+                  <option value="early">กลับก่อน</option>
+                  <option value="other">อื่น ๆ</option>
+                </select>
+              </label>
+              <label>หน่วย
+                <select id="leaveTypeUnit">
+                  <option value="day">วัน</option>
+                  <option value="time">ครั้ง</option>
+                  <option value="minute">นาที</option>
+                  <option value="hour">ชั่วโมง</option>
+                </select>
+              </label>
+              <label>สถานะ
+                <select id="leaveTypeActive">
+                  <option value="active">เปิดใช้งาน</option>
+                  <option value="inactive">ปิดใช้งาน</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="section-title">โควต้ารายปี</div>
+            <div class="form-grid">
+              <label>ใช้โควต้า
+                <select id="leaveQuotaEnabled">
+                  <option value="yes">มีโควต้า</option>
+                  <option value="no">ไม่จำกัด / ไม่ใช้โควต้า</option>
+                </select>
+              </label>
+              <label id="leaveQuotaAmountWrap">จำนวนโควต้า
+                <input id="leaveQuotaAmount" type="number" min="0" step="0.5">
+              </label>
+            </div>
+
+            <div class="section-title">วิธีหักเงิน</div>
+            <div class="form-grid">
+              <label>วิธีคำนวณ
+                <select id="leaveDeductionMethod">
+                  <option value="none">ไม่หักเงิน</option>
+                  <option value="fixed">จำนวนเงินคงที่ต่อหน่วย</option>
+                  <option value="salary_div_30">เงินเดือน ÷ 30 ต่อวัน</option>
+                  <option value="salary_div_workdays">เงินเดือน ÷ วันทำงานของเดือน</option>
+                  <option value="hourly">ค่าแรงรายชั่วโมง</option>
+                </select>
+              </label>
+              <label id="leaveFixedAmountWrap" class="hidden">จำนวนเงินต่อหน่วย
+                <input id="leaveFixedAmount" type="number" min="0" step="0.01">
+              </label>
+              <label id="leaveHoursPerDayWrap" class="hidden">ชั่วโมงทำงานต่อวัน
+                <input id="leaveHoursPerDay" type="number" min="1" step="0.5" value="8">
+              </label>
+            </div>
+
+            <div class="section-title">เมื่อเกินโควต้า</div>
+            <div class="form-grid">
+              <label>การจัดการส่วนที่เกิน
+                <select id="leaveOverQuotaMethod">
+                  <option value="same">ใช้วิธีหักเงินเดิม</option>
+                  <option value="none">ไม่หักเงิน</option>
+                  <option value="salary_div_30">หักเงินเดือน ÷ 30</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="form-actions">
+              <button type="button" id="deleteLeaveTypeBtn" class="btn danger-outline">ลบประเภท</button>
+              <button type="submit" class="btn primary">บันทึกประเภท</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section id="commissionPage" class="page">
+      <div class="split">
+        <div class="panel">
+          <div class="panel-head"><div><h3>เพิ่มคอมมิชชั่น</h3><p class="muted">มีเพียง 2 รูปแบบตามที่กำหนด</p></div></div>
+          <div class="form-grid">
+            <label>ชื่อรายการ<input id="commissionName" placeholder="เช่น Shopee เดือนนี้"></label>
+            <label>ประเภท
+              <select id="commissionType">
+                <option value="pool">คอมรวม</option>
+                <option value="profit">คอมจากกำไร</option>
+              </select>
+            </label>
+            <label id="sourceWrap">แหล่งที่มา<input id="commissionSource" placeholder="เช่น Shopee / หน้าร้าน"></label>
+            <label id="amountWrap">จำนวนเงินรวม<input id="commissionAmount" type="number" min="0" step="0.01"></label>
+            <label id="profitWrap" class="hidden">กำไร<input id="commissionProfit" type="number" min="0" step="0.01"></label>
+            <label id="percentWrap" class="hidden">เปอร์เซ็นต์<input id="commissionPercent" type="number" min="0" step="0.01"></label>
+          </div>
+
+          <div class="section-title">เลือกพนักงานที่ได้รับ</div>
+          <div id="commissionRecipients" class="recipient-list"></div>
+
+          <div class="calc-preview">
+            <div><span>ยอดคอมรวม</span><strong id="commissionTotalPreview">฿0</strong></div>
+            <div><span>จำนวนผู้รับ</span><strong id="commissionRecipientCount">0</strong></div>
+            <div><span>คนละ</span><strong id="commissionPerPerson">฿0</strong></div>
+          </div>
+
+          <button id="addCommissionBtn" class="btn primary">บันทึกคอมมิชชั่น</button>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div><h3>คอมมิชชั่นเดือนนี้</h3><p class="muted">รวมจากทุกแหล่งที่เพิ่ม</p></div></div>
+          <div class="summary-boxes">
+            <div><span>จำนวนรายการ</span><strong id="commissionCount">0</strong></div>
+            <div><span>ยอดรวม</span><strong id="commissionTotal">฿0</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ชื่อรายการ</th><th>ประเภท</th><th>แหล่งที่มา</th><th>ยอดรวม</th><th>ผู้รับ</th><th>คนละ</th><th></th></tr></thead>
+            <tbody id="commissionBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="payrollPage" class="page">
+      <div class="panel">
+        <div class="panel-head">
+          <div><h3>คำนวณเงินเดือน</h3><p class="muted">รวมเงินเดือน OT เงินพิเศษ คอมมิชชั่น และรายการหัก</p></div>
+          <button id="exportPayrollBtn" class="btn primary">ส่งออก CSV</button>
+        </div>
+        <div class="table-wrap wide">
+          <table>
+            <thead><tr>
+              <th>พนักงาน</th><th>สถานะเวลา</th><th>วันทำงาน</th><th>วันหยุด</th><th>ชม. OT</th><th>เงินเดือน</th>
+              <th>OT</th><th>เงินพิเศษ</th><th>คอมมิชชั่น</th><th>หักประจำ</th><th>หักลา/ขาด</th><th>สุทธิ</th>
+            </tr></thead>
+            <tbody id="payrollBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+
+    <section id="holidaysPage" class="page">
+      <div class="split">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3>เพิ่มวันหยุด</h3>
+              <p class="muted">เพิ่มวันหยุดพิเศษหรือวันหยุดชดเชยของบริษัท</p>
+            </div>
+          </div>
+          <div class="form-grid">
+            <label>ปี
+              <select id="holidayYear"></select>
+            </label>
+            <label>วันที่<input id="publicHolidayDate" type="date"></label>
+            <label>ชื่อวันหยุด<input id="publicHolidayName" placeholder="เช่น วันหยุดพิเศษบริษัท"></label>
+            <label>ประเภท
+              <select id="publicHolidayType">
+                <option value="standard">วันหยุดมาตรฐาน</option>
+                <option value="special">วันหยุดพิเศษ</option>
+                <option value="substitute">วันหยุดชดเชย</option>
+              </select>
+            </label>
+          </div>
+          <button id="addPublicHolidayBtn" class="btn primary">เพิ่มวันหยุด</button>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3>จัดการปีที่เลือก</h3>
+              <p class="muted">รายการเริ่มต้นสามารถแก้ไข ปิดใช้ หรือลบได้</p>
+            </div>
+          </div>
+          <div class="summary-boxes">
+            <div><span>วันหยุดที่ใช้งาน</span><strong id="activeHolidayCount">0</strong></div>
+            <div><span>ปิดใช้งาน</span><strong id="inactiveHolidayCount">0</strong></div>
+          </div>
+          <div class="form-actions">
+            <button id="resetHolidayYearBtn" class="btn secondary">คืนค่ารายการมาตรฐาน</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div><h3>วันหยุดนักขัตฤกษ์และวันหยุดพิเศษ</h3><p class="muted">ใช้ตรวจสถานะเมื่อไฟล์เวลาไม่มีเวลาเข้า–ออก</p></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>วันที่</th><th>ชื่อวันหยุด</th><th>ประเภท</th><th>สถานะ</th><th></th></tr></thead>
+            <tbody id="publicHolidayBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+
+    <section id="earningSettingsPage" class="page">
+      <div class="split">
+        <div class="panel list-panel">
+          <div class="panel-head">
+            <div>
+              <h3>รายการเงินเพิ่ม</h3>
+              <p class="muted">เพิ่ม แก้ไข ลบ หรือปิดใช้งานได้เอง</p>
+            </div>
+            <button id="addEarningTypeBtn" class="btn primary">+ เพิ่มรายการ</button>
+          </div>
+          <div id="earningTypeList" class="list"></div>
+        </div>
+
+        <div class="panel detail-panel">
+          <div id="earningTypeEmpty" class="empty-state">เลือกรายการทางซ้าย หรือกดเพิ่มรายการ</div>
+          <form id="earningTypeForm" class="hidden">
+            <input id="earningTypeId" type="hidden">
+
+            <div class="section-title">ข้อมูลรายการ</div>
+            <div class="form-grid">
+              <label>ชื่อรายการ<input id="earningTypeName" required></label>
+              <label>รูปแบบ
+                <select id="earningTypeMode">
+                  <option value="fixed">ยอดคงที่รายบุคคล</option>
+                  <option value="manual">กรอกยอดรายบุคคล</option>
+                  <option value="attendance_bonus">เบี้ยขยันอัตโนมัติ</option>
+                </select>
+              </label>
+              <label>สถานะ
+                <select id="earningTypeActive">
+                  <option value="active">เปิดใช้งาน</option>
+                  <option value="inactive">ปิดใช้งาน</option>
+                </select>
+              </label>
+              <label id="earningDefaultAmountWrap">ยอดเริ่มต้น
+                <input id="earningDefaultAmount" type="number" min="0" step="0.01">
+              </label>
+            </div>
+
+            <div id="attendanceBonusRules" class="hidden">
+              <div class="section-title">เงื่อนไขเบี้ยขยัน</div>
+              <div class="rule-grid">
+                <label class="check-card"><input id="bonusNoAbsent" type="checkbox"> ไม่มีขาดงาน</label>
+                <label class="check-card"><input id="bonusNoLeave" type="checkbox"> ไม่มีการลา</label>
+                <label class="check-card"><input id="bonusNoLate" type="checkbox"> ไม่มาสาย</label>
+                <label class="check-card"><input id="bonusNoEarly" type="checkbox"> ไม่กลับก่อน</label>
+              </div>
+              <p class="muted">วันหยุดประจำและวันหยุดนักขัตฤกษ์ไม่ถือว่าผิดเงื่อนไข</p>
+            </div>
+
+            <div class="form-actions">
+              <button type="button" id="deleteEarningTypeBtn" class="btn danger-outline">ลบรายการ</button>
+              <button type="submit" class="btn primary">บันทึกรายการ</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section id="payslipPage" class="page">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h3>สลิปเงินเดือน</h3>
+            <p class="muted">เลือกพนักงานแล้วพิมพ์หรือบันทึกเป็น PDF</p>
+          </div>
+          <div class="actions-row">
+            <select id="payslipEmployee"></select>
+            <button id="printPayslipBtn" class="btn primary">พิมพ์ / บันทึก PDF</button>
+          </div>
+        </div>
+
+        <div id="payslipPreview" class="payslip">
+          <div class="empty-state">เลือกพนักงานเพื่อดูสลิป</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="settingsPage" class="page">
+      <div class="split">
+        <div class="panel">
+          <div class="panel-head"><div><h3>ตั้งค่าบริษัท</h3></div></div>
+          <div class="form-grid">
+            <label>ชื่อบริษัท<input id="companyName"></label>
+            <label>เวลาเริ่มงาน<input id="workStart" type="time"></label>
+            <label>เวลาเลิกงาน<input id="workEnd" type="time"></label>
+            <label>เวลาพัก (นาที)<input id="breakMinutes" type="number" min="0"></label>
+            <label>ผ่อนผันมาสาย (นาที)<input id="lateGrace" type="number" min="0"></label>
+            <label>เริ่มนับ OT หลังเลิกงาน (นาที)<input id="otGrace" type="number" min="0"></label>
+            <label>การปัดเศษจำนวนเงิน
+              <select id="moneyRounding">
+                <option value="none">ไม่ปัด แสดงทศนิยม 2 ตำแหน่ง</option>
+                <option value="nearest">ปัดเป็นจำนวนเต็มใกล้ที่สุด</option>
+                <option value="ceil">ปัดขึ้นเป็นจำนวนเต็ม</option>
+                <option value="floor">ปัดลงเป็นจำนวนเต็ม</option>
+                <option value="nearest10">ปัดเป็นหลักสิบ</option>
+                <option value="nearest100">ปัดเป็นหลักร้อย</option>
+              </select>
+            </label>
+          </div>
+          <button id="saveSettingsBtn" class="btn primary">บันทึกการตั้งค่า</button>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h3>จัดการข้อมูล</h3></div></div>
+          <div class="notice">ข้อมูลเก็บในเบราว์เซอร์เครื่องนี้ ควรสำรองข้อมูลเป็นระยะ</div>
+          <button id="resetBtn" class="btn danger">ล้างข้อมูลทั้งหมด</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>
