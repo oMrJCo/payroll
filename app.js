@@ -141,24 +141,28 @@ function page(name){
   document.getElementById("pageTitle").textContent=t[name];render()
 }
 function syncLateFromAttendance(){
-  const previous=state.leaveRecords.filter(r=>r.source==="attendance_import"&&r.categorySnapshot==="late");
-  state.leaveRecords=state.leaveRecords.filter(r=>!(r.source==="attendance_import"&&r.categorySnapshot==="late"));
-  const type=state.leaveTypes.find(t=>t.id==="lt-late"&&t.category==="late"&&t.active!==false)||state.leaveTypes.find(t=>t.category==="late"&&t.active!==false);
+  const isAuto=r=>r.source==="attendance_import"&&(r.categorySnapshot==="late"||r.typeId==="lt-late");
+  const previous=state.leaveRecords.filter(isAuto);
+  state.leaveRecords=state.leaveRecords.filter(r=>!isAuto(r));
+  let type=state.leaveTypes.find(t=>t.id==="lt-late"&&t.category==="late")||state.leaveTypes.find(t=>t.category==="late");
+  if(!type){
+    type=structuredClone(DEFAULT_LEAVE_TYPES.find(t=>t.id==="lt-late"));
+    state.leaveTypes.push(type);
+  }
   const seen=new Set();
-  if(type)for(const r of [...state.attendance].sort((a,b)=>a.date.localeCompare(b.date))){
+  for(const r of [...state.attendance].sort((a,b)=>a.date.localeCompare(b.date))){
     const emp=state.employees.find(e=>e.id===r.employeeId);
-    if(!emp||emp.attendanceRequired===false||!r.clockIn)continue;
+    if(!emp||!r.clockIn)continue;
     const key=r.employeeId+"-"+r.date;
     if(seen.has(key))continue;
-    if(state.leaveRecords.some(x=>x.employeeId===r.employeeId&&x.date===r.date&&x.source!=="attendance_import"&&["late","leave","absent"].includes(x.categorySnapshot||getLeaveType(x.typeId)?.category)))continue;
+    if(state.leaveRecords.some(x=>x.employeeId===r.employeeId&&x.date===r.date&&x.source!=="attendance_import"&&(x.categorySnapshot||getLeaveType(x.typeId)?.category)==="late"))continue;
     const late=attendanceCalc(r).late;
     if(!(late>0))continue;
     seen.add(key);
     const qty=type.unit==="minute"?late:type.unit==="hour"?late/60:type.unit==="day"?late/(60*(n(type.hoursPerDay)||8)):1;
-    state.leaveRecords.push({id:"auto-late-"+key,employeeId:r.employeeId,date:r.date,typeId:type.id,typeNameSnapshot:type.name,categorySnapshot:"late",qty,deduction:calculateLeaveDeduction(emp,type,qty,r.date),note:"สร้างอัตโนมัติจากเวลาเข้างาน",source:"attendance_import",attendanceId:r.id});
+    state.leaveRecords.push({id:"auto-late-"+key,employeeId:r.employeeId,date:r.date,typeId:type.id,typeNameSnapshot:type.name,categorySnapshot:"late",qty,deduction:type.active===false?0:calculateLeaveDeduction(emp,type,qty,r.date),note:"สร้างอัตโนมัติจากเวลาเข้างาน",source:"attendance_import",attendanceId:r.id});
   }
-  const current=state.leaveRecords.filter(r=>r.source==="attendance_import"&&r.categorySnapshot==="late");
-  if(JSON.stringify(previous)!==JSON.stringify(current))save();
+  if(JSON.stringify(previous)!==JSON.stringify(state.leaveRecords.filter(isAuto)))save();
 }
 function render(){
   syncLateFromAttendance();
