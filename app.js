@@ -74,9 +74,9 @@ function fmt(d){
 function toast(t){let e=document.getElementById("toast");e.textContent=t;e.classList.remove("hidden");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.add("hidden"),2200)}
 function mins(a,b){if(!a||!b)return 0;let[ah,am]=a.split(":").map(Number),[bh,bm]=b.split(":").map(Number);let x=(bh*60+bm)-(ah*60+am);return x<0?x+1440:x}
 function attendanceCalc(r){
-  if(!r.clockIn||!r.clockOut)return{work:0,ot:0,late:0,shift:null};
+  if(!r.clockIn)return{work:0,ot:0,late:0,shift:null};
   const emp=state.employees.find(e=>e.id===r.employeeId);
-  const shift=state.shifts.find(s=>s.id===(r.shiftId||emp?.shiftId));
+  const shift=state.shifts.find(s=>s.id===r.shiftId)||state.shifts.find(s=>s.id===emp?.shiftId);
   const workStart=shift?.start||state.settings.workStart;
   const workEnd=shift?.end||state.settings.workEnd;
   const lateGrace=n(shift?.lateGrace??state.settings.lateGrace);
@@ -90,8 +90,8 @@ function attendanceCalc(r){
     breakMinutes=n(state.settings.breakMinutes);
   }
 
-  const work=Math.max(0,mins(r.clockIn,r.clockOut)-breakMinutes)/60;
-  const outParts=r.clockOut.split(":").map(Number);
+  const work=r.clockOut?Math.max(0,mins(r.clockIn,r.clockOut)-breakMinutes)/60:0;
+  const outParts=(r.clockOut||"00:00").split(":").map(Number);
   const endParts=workEnd.split(":").map(Number);
   const inParts=r.clockIn.split(":").map(Number);
   const startParts=workStart.split(":").map(Number);
@@ -99,7 +99,7 @@ function attendanceCalc(r){
   const endMin=endParts[0]*60+endParts[1];
   const inMin=inParts[0]*60+inParts[1];
   const startMin=startParts[0]*60+startParts[1];
-  const ot=outMin>endMin?Math.max(0,outMin-endMin-otGrace)/60:0;
+  const ot=r.clockOut&&outMin>endMin?Math.max(0,outMin-endMin-otGrace)/60:0;
   const late=Math.max(0,inMin-startMin-lateGrace);
   return{work,ot,late,shift};
 }
@@ -147,7 +147,7 @@ function syncLateFromAttendance(){
   const seen=new Set();
   if(type)for(const r of [...state.attendance].sort((a,b)=>a.date.localeCompare(b.date))){
     const emp=state.employees.find(e=>e.id===r.employeeId);
-    if(!emp||emp.attendanceRequired===false||!r.clockIn||!r.clockOut)continue;
+    if(!emp||emp.attendanceRequired===false||!r.clockIn)continue;
     const key=r.employeeId+"-"+r.date;
     if(seen.has(key))continue;
     if(state.leaveRecords.some(x=>x.employeeId===r.employeeId&&x.date===r.date&&x.source!=="attendance_import"&&["late","leave","absent"].includes(x.categorySnapshot||getLeaveType(x.typeId)?.category)))continue;
@@ -1092,6 +1092,7 @@ earningTypeMode.onchange=updateEarningTypeFields;
 earningTypeForm.onsubmit=e=>{
   e.preventDefault();
   const type=getEarningType(earningTypeId.value);if(!type)return;
+  const previousAmount=n(type.defaultAmount);
   Object.assign(type,{
     name:earningTypeName.value.trim(),
     mode:earningTypeMode.value,
@@ -1104,6 +1105,11 @@ earningTypeForm.onsubmit=e=>{
       noEarly:bonusNoEarly.checked
     }
   });
+  if(type.mode!=="manual"&&previousAmount!==n(type.defaultAmount)){
+    for(const emp of state.employees)for(const a of (emp.earningAssignments||[])){
+      if(a.typeId===type.id&&n(a.amount)===previousAmount)a.amount=n(type.defaultAmount);
+    }
+  }
   save();render();toast("บันทึกรายการเงินเพิ่มแล้ว")
 };
 deleteEarningTypeBtn.onclick=()=>{
