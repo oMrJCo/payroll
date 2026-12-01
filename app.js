@@ -140,14 +140,35 @@ function page(name){
   const t={dashboard:"ภาพรวม",employees:"พนักงาน",shifts:"กะทำงาน",attendance:"เวลาเข้า-ออก",leave:"ลา / ขาด / มาสาย",leaveSettings:"ตั้งค่าประเภทลา",commission:"คอมมิชชั่น",earningSettings:"รายการเงินเพิ่ม",payslip:"สลิปเงินเดือน",payroll:"เงินเดือน",holidays:"วันหยุดนักขัตฤกษ์",settings:"ตั้งค่า"};
   document.getElementById("pageTitle").textContent=t[name];render()
 }
+function syncLateFromAttendance(){
+  const previous=state.leaveRecords.filter(r=>r.source==="attendance_import"&&r.categorySnapshot==="late");
+  state.leaveRecords=state.leaveRecords.filter(r=>!(r.source==="attendance_import"&&r.categorySnapshot==="late"));
+  const type=state.leaveTypes.find(t=>t.id==="lt-late"&&t.category==="late"&&t.active!==false)||state.leaveTypes.find(t=>t.category==="late"&&t.active!==false);
+  const seen=new Set();
+  if(type)for(const r of [...state.attendance].sort((a,b)=>a.date.localeCompare(b.date))){
+    const emp=state.employees.find(e=>e.id===r.employeeId);
+    if(!emp||emp.attendanceRequired===false||!r.clockIn||!r.clockOut)continue;
+    const key=r.employeeId+"-"+r.date;
+    if(seen.has(key))continue;
+    if(state.leaveRecords.some(x=>x.employeeId===r.employeeId&&x.date===r.date&&x.source!=="attendance_import"&&["late","leave","absent"].includes(x.categorySnapshot||getLeaveType(x.typeId)?.category)))continue;
+    const late=attendanceCalc(r).late;
+    if(!(late>0))continue;
+    seen.add(key);
+    const qty=type.unit==="minute"?late:type.unit==="hour"?late/60:type.unit==="day"?late/(60*(n(type.hoursPerDay)||8)):1;
+    state.leaveRecords.push({id:"auto-late-"+key,employeeId:r.employeeId,date:r.date,typeId:type.id,typeNameSnapshot:type.name,categorySnapshot:"late",qty,deduction:calculateLeaveDeduction(emp,type,qty,r.date),note:"สร้างอัตโนมัติจากเวลาเข้างาน",source:"attendance_import",attendanceId:r.id});
+  }
+  const current=state.leaveRecords.filter(r=>r.source==="attendance_import"&&r.categorySnapshot==="late");
+  if(JSON.stringify(previous)!==JSON.stringify(current))save();
+}
 function render(){
+  syncLateFromAttendance();
   document.getElementById("periodText").textContent=new Date(month()+"-01T00:00:00").toLocaleDateString("th-TH",{month:"long",year:"numeric"});
   renderDashboard();renderEmployees();renderShifts();renderAttendance();renderLeave();renderLeaveSettings();renderCommission();renderEarningSettings();renderPayroll();renderPayslip();renderPublicHolidays();renderSettings();populateSelects()
 }
 function renderDashboard(){
   const rows=state.employees.map(payroll),leave=monthRows(state.leaveRecords),at=monthRows(state.attendance);
   document.getElementById("statEmployees").textContent=state.employees.length;
-  document.getElementById("statLate").textContent=at.filter(r=>attendanceCalc(r).late>0).length+leave.filter(r=>(r.categorySnapshot||getLeaveType(r.typeId)?.category)==="late").length;
+  document.getElementById("statLate").textContent=leave.filter(r=>(r.categorySnapshot||getLeaveType(r.typeId)?.category)==="late").length;
   document.getElementById("statLeave").textContent=leave.filter(r=>["leave","absent"].includes(r.categorySnapshot||getLeaveType(r.typeId)?.category)).length;
   document.getElementById("statCommission").textContent=money(state.commissions.filter(c=>c.month===month()).reduce((s,c)=>s+c.total,0));
   document.getElementById("statOt").textContent=money(rows.reduce((s,r)=>s+r.otPay,0));
@@ -188,8 +209,7 @@ function attendanceBonusEvaluation(emp,type,monthValue){
 
   const absentCount=monthLeaves.filter(r=>(r.categorySnapshot||getLeaveType(r.typeId)?.category)==="absent").length;
   const leaveCount=monthLeaves.filter(r=>(r.categorySnapshot||getLeaveType(r.typeId)?.category)==="leave").length;
-  const lateCount=monthAttendance.filter(r=>attendanceCalc(r).late>0).length+
-    monthLeaves.filter(r=>(r.categorySnapshot||getLeaveType(r.typeId)?.category)==="late").length;
+  const lateCount=monthLeaves.filter(r=>(r.categorySnapshot||getLeaveType(r.typeId)?.category)==="late").length;
   const earlyCount=monthLeaves.filter(r=>(r.categorySnapshot||getLeaveType(r.typeId)?.category)==="early").length;
 
   if(rules.noAbsent&&absentCount>0)reasons.push(`ขาดงาน ${absentCount} วัน`);
@@ -685,7 +705,7 @@ function renderLeave(){
     return`<tr>
       <td>${fmt(r.date)}</td><td>${esc(e?.name||"-")}</td><td>${esc(name)}</td>
       <td>${r.qty} ${unit}</td><td>${money(r.deduction)}</td><td>${esc(r.note||"")}</td>
-      <td><button class="btn danger-outline" onclick="deleteLeave('${r.id}')">ลบ</button></td>
+      <td>${r.source==="attendance_import"&&r.categorySnapshot==="late"?"อัตโนมัติ":`<button class="btn danger-outline" onclick="deleteLeave('${r.id}')">ลบ</button>`}</td>
     </tr>`;
   }).join(""):`<tr><td colspan="7" class="empty">ยังไม่มีรายการ</td></tr>`;
   updateLeaveEntryPreview();
